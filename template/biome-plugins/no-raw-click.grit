@@ -1,0 +1,9 @@
+engine biome(1.0)
+language js(typescript,jsx)
+
+or { `$el.click()`, `$el?.click()` } as $call where {
+	register_diagnostic(
+		span = $call,
+		message = "Un .click() brut contourne act(). Utilisez fireEvent.click(el)."
+	)
+}

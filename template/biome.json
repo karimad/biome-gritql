@@ -1,0 +1,9 @@
+{
+	"linter": { "enabled": true },
+	"overrides": [
+		{
+			"includes": ["test/**"],
+			"plugins": ["./biome-plugins/no-raw-click.grit"]
+		}
+	]
+}

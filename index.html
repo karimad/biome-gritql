@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biome et GritQL : écrire une règle de lint sur mesure pour vos tests | Devoxx France 2027</title>
+<meta name="description" content="Support de la proposition Devoxx France 2027 : faire appliquer une convention de test par la CI avec un plugin GritQL pour Biome.">
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --ink: #101828;
+    --muted: #5B6677;
+    --bg: #FAFAFA;
+    --card: #FFFFFF;
+    --line: #E3E6EB;
+    --teal: #0F766E;
+    --teal-soft: #E2F1EF;
+    --amber: #B45309;
+    --amber-soft: #FBEBD6;
+    --red: #B42318;
+    --red-soft: #FBE4E1;
+    --dark: #0B0F14;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-snap-type: y mandatory; background: #000; }
+  body {
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    counter-reset: s;
+    background: #000;
+  }
+  .slide {
+    container-type: size;
+    position: relative;
+    width: min(100vw, 177.78vh);
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    background: var(--bg);
+    overflow: hidden;
+    scroll-snap-align: center;
+    counter-increment: s;
+    padding: 4.6cqw 5cqw 4cqw;
+    display: flex;
+    flex-direction: column;
+  }
+  .slide::after {
+    content: counter(s);
+    position: absolute;
+    right: 2.4cqw;
+    bottom: 1.6cqw;
+    font-size: 1.1cqw;
+    color: var(--muted);
+  }
+  .dark { background: var(--dark); color: #F4F6F8; }
+  .dark::after { color: #8A94A3; }
+
+  h1, h2 { font-weight: 700; line-height: 1.12; letter-spacing: -0.01em; }
+  h2 { font-size: 3.5cqw; max-width: 88cqw; }
+  .body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2cqw; margin-top: 2.4cqw; }
+  p, li { font-size: 2.4cqw; line-height: 1.38; }
+  .small { font-size: 1.4cqw; color: var(--muted); line-height: 1.4; }
+  .dark .small { color: #9AA5B4; }
+  a { color: var(--teal); text-decoration: none; border-bottom: 1px solid currentColor; }
+  .dark a { color: #5EEAD4; }
+
+  .title { justify-content: center; }
+  .title h1 { font-size: 5.2cqw; max-width: 82cqw; }
+  .title .sub { font-size: 2.5cqw; color: #5EEAD4; margin-top: 2.2cqw; }
+  .title .who { margin-top: 5cqw; font-size: 1.9cqw; line-height: 1.5; color: #C9D1DB; }
+  .title .who b { color: #fff; }
+
+  .grid { display: grid; gap: 2cqw; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 1.2cqw;
+    padding: 2.2cqw;
+    box-shadow: 0 0.2cqw 0.8cqw rgba(16,24,40,0.05);
+  }
+  .card.hot { background: var(--teal-soft); border-color: var(--teal); }
+  .card h3 { font-size: 2.8cqw; margin: 1.4cqw 0 0.8cqw; }
+  .card p { font-size: 2.2cqw; color: #2B3545; }
+  .ico {
+    width: 6cqw; height: 6cqw; border-radius: 50%;
+    background: var(--teal); display: grid; place-items: center;
+  }
+  .ico svg { width: 3.2cqw; height: 3.2cqw; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ico.amber { background: var(--amber); }
+  .ico.red { background: var(--red); }
+
+  .flow { display: flex; align-items: center; gap: 1.2cqw; }
+  .node {
+    flex: 1; text-align: center; padding: 1.8cqw 1cqw;
+    border-radius: 1cqw; background: var(--card); border: 1.5px solid var(--teal);
+    font-size: 2.3cqw; font-weight: 600;
+  }
+  .node small { display: block; font-weight: 400; font-size: 1.7cqw; color: var(--muted); margin-top: 0.4cqw; }
+  .node.hot { background: var(--teal); color: #fff; }
+  .node.hot small { color: #D5EEEA; }
+  .node.warn { border-color: var(--amber); background: var(--amber-soft); }
+  .arrow { flex: none; width: 3cqw; height: 0.25cqw; background: var(--ink); position: relative; }
+  .arrow::after {
+    content: ""; position: absolute; right: -0.1cqw; top: -0.5cqw;
+    border-left: 1cqw solid var(--ink); border-top: 0.62cqw solid transparent; border-bottom: 0.62cqw solid transparent;
+  }
+
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6cqw; }
+  .chip { background: var(--teal-soft); border-radius: 1cqw; padding: 1.8cqw; }
+  .chip b { display: block; font-size: 2.4cqw; color: var(--teal); margin-bottom: 0.8cqw; }
+  .chip span { font-size: 2cqw; color: #1E2A3B; line-height: 1.35; }
+
+  code, .code { font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace; }
+  .code {
+    background: var(--dark); color: #E6EDF3; border-radius: 1cqw; padding: 2cqw 2.4cqw;
+    font-size: 1.8cqw; line-height: 1.6;
+  }
+  .code pre { font: inherit; white-space: pre; }
+  .code .k { color: #F59E0B; } .code .s { color: #5EEAD4; } .code .c { color: #8A94A3; }
+  .code .bad { color: #FCA5A5; } .code .ok { color: #86EFAC; }
+  .label { display: inline-block; font-size: 1.6cqw; font-weight: 700; padding: 0.5cqw 1.2cqw; border-radius: 0.6cqw; margin-bottom: 1cqw; }
+  .label.bad { background: var(--red-soft); color: var(--red); }
+  .label.ok { background: var(--teal-soft); color: var(--teal); }
+
+  .split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 2.4cqw; align-items: start; }
+  .callouts { display: grid; gap: 1.4cqw; }
+  .callout { display: flex; gap: 1.4cqw; align-items: flex-start; }
+  .callout .n { flex: none; width: 3.6cqw; height: 3.6cqw; border-radius: 50%; background: var(--teal); color: #fff; font-weight: 700; font-size: 2cqw; display: grid; place-items: center; }
+  .callout p { font-size: 2cqw; }
+
+  .principle { display: flex; gap: 2.2cqw; align-items: baseline; padding: 1.8cqw 0; border-bottom: 1px solid #263140; }
+  .principle:last-child { border-bottom: 0; }
+  .principle .n { font-size: 5.4cqw; font-weight: 700; color: #5EEAD4; width: 7cqw; flex: none; }
+  .principle p { font-size: 3cqw; color: #F4F6F8; }
+
+  .hint { position: fixed; right: 12px; bottom: 10px; color: #9AA5B4; font-size: 12px; z-index: 5; }
+
+  @page { size: 1920px 1080px; margin: 0; }
+  @media print {
+    html { background: none; scroll-snap-type: none; }
+    body { background: none; }
+    .slide { width: 1920px; height: 1080px; aspect-ratio: auto; break-after: page; page-break-after: always; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+</svg>
+
+<!-- 1 -->
+<section class="slide dark title">
+  <h1>Biome et GritQL : écrire une règle de lint sur mesure pour vos tests</h1>
+  <div class="sub">Faire appliquer une convention de test par la CI</div>
+  <div class="who"><b>Karim Mehalebi</b>, Technical Lead<br>Devoxx France 2027 · proposition Lunch break (15 min) · piste Development Practices</div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <h2>Une convention écrite dans un wiki ne bloque aucune PR</h2>
+  <div class="body">
+    <div class="grid g3">
+      <div class="card"><div class="ico amber"><svg><use href="#i-book"/></svg></div><h3>Documentée</h3><p>Lue par peu de monde, et pas toujours par les assistants de code.</p></div>
+      <div class="card"><div class="ico amber"><svg><use href="#i-eye"/></svg></div><h3>Relue en revue</h3><p>Dépend de la vigilance du relecteur, PR après PR.</p></div>
+      <div class="card hot"><div class="ico"><svg><use href="#i-shield"/></svg></div><h3>Appliquée par la CI</h3><p>Bloque la PR, sans discussion et sans exception oubliée.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <h2>Un .click() brut contourne act() dans vos tests React</h2>
+  <div class="body">
+    <div class="grid g2">
+      <div><span class="label bad">Contourne act()</span><div class="code"><pre><span class="bad">screen.getByRole("button").click();</span></pre></div></div>
+      <div><span class="label ok">Passe par act()</span><div class="code"><pre><span class="ok">fireEvent.click(</span>
+<span class="ok">  screen.getByRole("button"));</span></pre></div></div>
+    </div>
+    <p style="font-size:2.2cqw;">fireEvent et userEvent passent par act() de Testing Library, pas le .click() du DOM. Des mises à jour d'état peuvent alors se produire hors act(), avec des avertissements ou des tests instables.</p>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <h2>La règle GritQL tient en une dizaine de lignes</h2>
+  <div class="body">
+    <div class="split">
+      <div class="code"><pre><span class="k">engine</span> biome(1.0)
+<span class="k">language</span> js(typescript,jsx)
+
+<span class="k">or</span> { <span class="s">`$el.click()`</span>, <span class="s">`$el?.click()`</span> } <span class="k">as</span> $call <span class="k">where</span> {
+  register_diagnostic(
+    span = $call,
+    message = <span class="s">"Un .click() brut contourne act().
+      Utilisez fireEvent.click(el)."</span>
+  )
+}</pre></div>
+      <div class="callouts">
+        <div class="callout"><div class="n">1</div><p>Le motif cherche <code>$el.click()</code>, avec ou sans chaînage optionnel.</p></div>
+        <div class="callout"><div class="n">2</div><p><code>register_diagnostic</code> fixe l'endroit souligné et le message.</p></div>
+        <div class="callout"><div class="n">3</div><p>Biome le remonte comme une erreur de lint native.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <h2>Un overrides limite la règle aux fichiers de test</h2>
+  <div class="body">
+    <div class="split" style="grid-template-columns: 1fr 1fr;">
+      <div class="code"><pre><span class="c">// biome.json</span>
+{
+  <span class="s">"overrides"</span>: [{
+    <span class="s">"includes"</span>: [<span class="s">"test/**"</span>],
+    <span class="s">"plugins"</span>: [
+      <span class="s">"./biome-plugins/no-raw-click.grit"</span>
+    ]
+  }]
+}</pre></div>
+      <div class="code"><pre><span class="c">$ biome lint .</span>
+<span class="bad">test/button.test.tsx:11:2 plugin</span>
+<span class="bad">× Un .click() brut contourne act().</span>
+
+<span class="c"># src/Counter.tsx contient aussi un</span>
+<span class="c"># .click(), mais n'est pas signalé :</span>
+<span class="c"># hors du périmètre de l'override.</span></pre></div>
+    </div>
+    <p style="font-size:2cqw;">Un plugin déclaré au premier niveau s'exécute sur tous les fichiers. Biome 2.5 ajoute aussi <code>includes</code> sur chaque plugin : vérifiez votre version.</p>
+    <p class="small">Source : documentation Biome, pages Linter Plugins et Configuration.</p>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <h2>Deux verrous valent mieux qu'un</h2>
+  <div class="body">
+    <div class="flow">
+      <div class="node">Commit</div>
+      <div class="arrow"></div>
+      <div class="node hot">Pre-commit<small>Husky + lint-staged</small></div>
+      <div class="arrow"></div>
+      <div class="node">Push</div>
+      <div class="arrow"></div>
+      <div class="node hot">CI<small>stage de lint</small></div>
+      <div class="arrow"></div>
+      <div class="node">Merge</div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3 style="margin-top:0">Pre-commit</h3><p>Retour en quelques secondes. Contournable avec <code>--no-verify</code>.</p></div>
+      <div class="card hot"><h3 style="margin-top:0">CI</h3><p>Non contournable : c'est elle qui bloque la PR.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <h2>Quelles conventions méritent une règle ?</h2>
+  <div class="body">
+    <div class="chips">
+      <div class="chip"><b>Visible</b><span>Se repère dans le code, sans contexte métier</span></div>
+      <div class="chip"><b>Récurrente</b><span>Revient dans les commentaires de revue</span></div>
+      <div class="chip"><b>Fiable</b><span>Donne peu de faux positifs</span></div>
+      <div class="chip"><b>Simple à corriger</b><span>La bonne forme est évidente</span></div>
+    </div>
+    <p>Si la règle demande du contexte métier, gardez-la en revue de code.</p>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide dark">
+  <h2>À retenir</h2>
+  <div class="body" style="gap:0;">
+    <div class="principle"><div class="n">1</div><p>Une convention que la CI n'applique pas reste une suggestion.</p></div>
+    <div class="principle"><div class="n">2</div><p>Dix lignes de GritQL suffisent pour écrire la première règle.</p></div>
+    <div class="principle"><div class="n">3</div><p>Limitez la règle aux fichiers concernés, puis appliquez-la en pre-commit et en CI.</p></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide dark title">
+  <h1>Questions</h1>
+  <div class="who">
+    <b>Karim Mehalebi</b>, Technical Lead<br>
+    Gabarit (règle et configuration) : <a href="https://github.com/karimad/devoxx-2027-biome-gritql/tree/main/template">github.com/karimad/devoxx-2027-biome-gritql</a><br>
+    GitHub : <a href="https://github.com/karimad">github.com/karimad</a><br>
+    Medium : <a href="https://medium.com/@kmehaleb">medium.com/@kmehaleb</a>
+  </div>
+</section>
+
+<div class="hint">← → pour naviguer</div>
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    function current() {
+      var mid = window.innerHeight / 2, best = 0, d = 1e9;
+      slides.forEach(function (s, i) {
+        var r = s.getBoundingClientRect(), c = Math.abs(r.top + r.height / 2 - mid);
+        if (c < d) { d = c; best = i; }
+      });
+      return best;
+    }
+    function go(i) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      slides[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].indexOf(e.key) > -1) { e.preventDefault(); go(current() + 1); }
+      if (['ArrowLeft', 'ArrowUp', 'PageUp'].indexOf(e.key) > -1) { e.preventDefault(); go(current() - 1); }
+      if (e.key === 'Home') go(0);
+      if (e.key === 'End') go(slides.length - 1);
+    });
+  })();
+</script>
+</body>
+</html>
